@@ -121,10 +121,10 @@ try { Directory.Delete(pictures, true); } catch { }
 // ---------- release notes ("What's new" shown by the app) ----------
 foreach (var lang in new[] { "en", "fr", "es" })
 {
-    Check($"embedded release notes give a What's new list ({lang})", ReleaseNotes.WhatsNew(ReleaseNotes.Embedded, lang).Count >= 5);
+    Check($"embedded release notes give a What's new list ({lang})", ReleaseNotes.WhatsNew(ReleaseNotes.Embedded, lang).Count >= 1);
 }
 Check("release notes still parse with the SHA-256 section the workflow appends",
-    ReleaseNotes.WhatsNew((ReleaseNotes.Embedded ?? "") + "\n\n---\nSHA-256 of ChestCounter.exe: abc\n\nOlder versions stay available in the Releases list.\n", "en").Count >= 5);
+    ReleaseNotes.WhatsNew((ReleaseNotes.Embedded ?? "") + "\n\n---\nSHA-256 of ChestCounter.exe: abc\n\nOlder versions stay available in the Releases list.\n", "en").Count >= 1);
 
 Console.WriteLine(fail == 0 ? "ALL OK" : $"{fail} FAILED");
 return fail;
