@@ -2,6 +2,11 @@
 
 Every version stays available in [Releases](../../releases), each with its own `ChestCounter.exe` and its SHA-256.
 
+## 1.7.1 — 2026-11-28
+- Treasure hunt weeks 3, 4 and 5 from LED-N/Fortnite-ChestCounter (`1d0a2c1`..`fc73900`, data and pictures only, reviewed: same hosts,
+  https only, no new keys, 15 valid WebP pictures; week 4 by koiseka). The pictures are built into the exe.
+- `content/content.json` revision 5 (the copy a running counter fetches from this repository when its update check is on).
+
 ## 1.7.0 — 2026-11-16
 - **Merged with LED-N/Fortnite-ChestCounter 1.5.1** (reviewed before merging; no malware found): the counter opens in its own window
   (Windows Forms + WebView2, served by a local server on 127.0.0.1 with a random token), "Your chances", Treasure Hour countdown,
