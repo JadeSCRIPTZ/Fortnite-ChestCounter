@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using FortniteReplayReader;
 using FortniteReplayReader.Models;
+using FortniteReplayReader.Models.Events;
 using FortniteReplayReader.Models.NetFieldExports;
 using FortniteReplayReader.Models.NetFieldExports.Items;
 using FortniteReplayReader.Models.NetFieldExports.Vehicles;
@@ -187,6 +188,76 @@ public sealed class ReplayAnalyzer : FortniteReplayReader.ReplayReader
     private static float Distance(Pt a, Pt b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z));
     private static readonly string? Debug = Environment.GetEnvironmentVariable("CHESTCOUNTER_DEBUG");
 
+    private static int? AsInt(object? value) => value == null ? null : Convert.ToInt32(value);
+
+    private static int SecondsOf(string? time)
+    {
+        // "01:12" or "1:02:03"
+        var seconds = 0;
+        foreach (var part in (time ?? "").Split(':'))
+        {
+            seconds = seconds * 60 + (int.TryParse(part, out var v) ? v : 0);
+        }
+        return seconds;
+    }
+
+    /// <summary>
+    /// What the replay says about eliminations: the players the tracked player knocked or eliminated (one line per player), who
+    /// eliminated the tracked player, and the real players of the lobby. The replay holds the eliminations of every player of the
+    /// match, not only the ones near the recording player.
+    /// </summary>
+    private static (List<EliminationRecord> Mine, EliminationRecord? By, List<LobbyPlayer> Lobby) BuildEliminations(FortniteReplay replay, List<PlayerData> players, PlayerData me)
+    {
+        var byId = players.Where(p => !string.IsNullOrEmpty(p.EpicId))
+            .GroupBy(p => p.EpicId!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        string NameOf(string? id, bool bot) => id != null && byId.TryGetValue(id, out var p) ? DisplayName(p) : bot ? "Bot" : "?";
+
+        IEnumerable<PlayerElimination> all = (IEnumerable<PlayerElimination>?)replay.Eliminations ?? Array.Empty<PlayerElimination>();
+        var mine = new List<EliminationRecord>();
+        EliminationRecord? by = null;
+        var myId = me.EpicId;
+        if (!string.IsNullOrEmpty(myId))
+        {
+            var ofMine = all.Where(e => !e.IsSelfElimination && string.Equals(e.Eliminator, myId, StringComparison.OrdinalIgnoreCase));
+            foreach (var victim in ofMine.GroupBy(e => e.Eliminated ?? ""))
+            {
+                // one line per player: the elimination when there is one, else the knock
+                var final = victim.Where(e => !e.Knocked).OrderBy(e => SecondsOf(e.Time)).FirstOrDefault();
+                var shown = final ?? victim.OrderBy(e => SecondsOf(e.Time)).First();
+                var bot = shown.EliminatedInfo?.IsBot == true;
+                mine.Add(new EliminationRecord
+                {
+                    Seconds = SecondsOf(shown.Time),
+                    Name = NameOf(shown.Eliminated, bot),
+                    Id = bot || string.IsNullOrEmpty(shown.Eliminated) ? null : shown.Eliminated.ToUpperInvariant(),
+                    IsBot = bot,
+                    Eliminated = final != null,
+                });
+            }
+            mine = mine.OrderBy(e => e.Seconds).ToList();
+
+            var died = all.Where(e => !e.Knocked && !e.IsSelfElimination && string.Equals(e.Eliminated, myId, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => SecondsOf(e.Time)).FirstOrDefault();
+            if (died != null)
+            {
+                var bot = died.EliminatorInfo?.IsBot == true;
+                by = new EliminationRecord
+                {
+                    Seconds = SecondsOf(died.Time),
+                    Name = NameOf(died.Eliminator, bot),
+                    Id = bot || string.IsNullOrEmpty(died.Eliminator) ? null : died.Eliminator.ToUpperInvariant(),
+                    IsBot = bot,
+                    Eliminated = true,
+                };
+            }
+        }
+
+        var lobby = players.Where(p => !p.IsBot && !string.IsNullOrEmpty(p.EpicId))
+            .Select(p => new LobbyPlayer { Id = p.EpicId!.ToUpperInvariant(), Name = DisplayName(p), Team = AsInt(p.TeamIndex), Place = AsInt(p.Placement), Kills = AsInt(p.Kills) })
+            .ToList();
+        return (mine, by, lobby);
+    }
+
     private static string DisplayName(PlayerData p) =>
         !string.IsNullOrWhiteSpace(p.PlayerName) ? p.PlayerName.Trim()
         : !string.IsNullOrWhiteSpace(p.StreamerModeName) ? p.StreamerModeName.Trim()
@@ -300,7 +371,7 @@ public sealed class ReplayAnalyzer : FortniteReplayReader.ReplayReader
     private readonly List<GrantEvent> _grants = new();
 
     /// <summary>Bump when the analysis changes so that existing replays are re-analyzed.</summary>
-    public const int CurrentVersion = 18; // 17 (upstream 1.5.1): closed chests broken without an instigator counted again; 18 (this fork): players of the match (Players)
+    public const int CurrentVersion = 19; // 17 (upstream 1.5.1): closed chests broken without an instigator counted again; 18 (this fork): players of the match (Players); 19 (this fork): eliminations and lobby
 
     private static readonly bool ProbeDebug = Environment.GetEnvironmentVariable("CHESTCOUNTER_DEBUG") == "4";
 
@@ -1125,6 +1196,7 @@ public sealed class ReplayAnalyzer : FortniteReplayReader.ReplayReader
 
         // Everyone's chests (you, teammates, other players seen in the replay). Not for a match played by another account.
         var roster = target != null && !notTracked ? BuildRoster(players, target, targetPawns, chests, others) : null;
+        var (myEliminations, eliminatedBy, lobby) = target != null && !notTracked ? BuildEliminations(replay, players, target) : (new List<EliminationRecord>(), null, null);
 
         return new MatchRecord
         {
@@ -1156,6 +1228,9 @@ public sealed class ReplayAnalyzer : FortniteReplayReader.ReplayReader
             SeenPrizes = seen,
             TeamChests = teamChests,
             Players = roster,
+            EliminationList = myEliminations,
+            EliminatedBy = eliminatedBy,
+            Lobby = lobby,
             TeamChestsOpened = teamChests.Sum(t => t.Chests),
             VehicleSeconds = vehicleSeconds,
             VehicleMeters = vehicleMeters,

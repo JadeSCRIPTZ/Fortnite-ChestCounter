@@ -59,6 +59,27 @@ detaliu pe meci cu ceilalți jucători, sezoane, moduri, căutare de jucători, 
 Fuziune cu **Chest Counter 1.4.0 de LED-N**: overlay HUD transparent, consolă nouă, icon în tray, raport „logbook" și **numărătoare corectată**
 (cufere reumplute, cufere îngropate/relicve, variante numerotate).
 
+## Eliminări, lobby și PR (v1.8.0)
+
+În raport, dai click pe un meci și vezi **pe cine ai eliminat sau doborât** (cu minutul), **cine te-a eliminat** și cei mai puternici jucători din lobby.
+Replay-ul conține eliminările tuturor jucătorilor din meci, nu doar pe ale celor din jurul tău. Secțiunea **Eliminations & top players** adună pe toate
+meciurile: jucătorii pe care i-ai eliminat cel mai des și cei mai buni PR pe care i-ai întâlnit.
+
+**Nu e live.** Un replay se poate citi doar după ce se termină meciul, deci rezultatul apare la câteva secunde după meci. Contorul de eliminări al jocului
+poate diferi cu una-două față de evenimentele din replay.
+
+**PR.** Fortnite Tracker și Epic au sisteme PR diferite și niciunul nu oferă un API gratuit pentru a căuta tot lobby-ul, așa că aplicația citește PR-ul dintr-o
+**listă a ta**: pui un fișier `pr.csv` în folderul de date (`%APPDATA%\ChestCounter`), un jucător pe linie, `id de cont Epic sau pseudo ; PR`:
+
+```
+# id;pseudo;PR   (orice ordine, separator ;  tab sau ,)
+8A3FC4305C9F480C99B6B67360792B70;Alice;12345
+Bob;9000
+```
+
+Lista se citește pe PC și **niciun pseudo nu pleacă nicăieri**. Fără listă, lobby-ul arată jucătorii cu cele mai multe eliminări. Numele și ID-urile de cont ale
+jucătorilor din lobby-urile tale se salvează doar local, în `data.json`.
+
 ## Sezoane, căutare de jucători și calitatea loot-ului
 
 În raport:

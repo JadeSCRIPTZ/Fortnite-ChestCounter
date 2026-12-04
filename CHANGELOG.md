@@ -2,6 +2,15 @@
 
 Every version stays available in [Releases](../../releases), each with its own `ChestCounter.exe` and its SHA-256.
 
+## 1.8.0 — 2026-11-28
+- **Eliminations** from the replay (it holds the eliminations of every player): the players you eliminated or knocked with the time, who eliminated
+  you, and the real players of the lobby with their placement and kills (`MatchRecord.EliminationList`, `EliminatedBy`, `Lobby`; analyzer version 19).
+  Account ids and display names of the players of your lobbies are stored in `data.json` on your PC only.
+- **Power Rankings from your own list** (`pr.csv` in the data folder, `PowerRankings.cs`): looked up by Epic account id or by name, read locally,
+  nothing is sent anywhere. Shown as a badge next to the players of the eliminations and of the lobby; new section "Eliminations & top players"
+  (players you eliminated, highest PR you met). Without a list: the lobby falls back to "most eliminations", and a hint explains the file.
+- 15 new checks in `tests/SelfTest` (list formats, ids and names, positions, a hostile player name, the fallback without a list).
+
 ## 1.7.1 — 2026-11-28
 - Treasure hunt weeks 3, 4 and 5 from LED-N/Fortnite-ChestCounter (`1d0a2c1`..`fc73900`, data and pictures only, reviewed: same hosts,
   https only, no new keys, 15 valid WebP pictures; week 4 by koiseka). The pictures are built into the exe.

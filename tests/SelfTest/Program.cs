@@ -118,6 +118,55 @@ var webps = Directory.Exists(pictures) ? Directory.GetFiles(pictures, "*.webp") 
 Check("the unpacked pictures are valid WebP", webps.Length >= 10 && webps.All(f => { var b = File.ReadAllBytes(f); return b.Length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P'; }));
 try { Directory.Delete(pictures, true); } catch { }
 
+// ---------- Power Rankings list (pr.csv) ----------
+var prDir = Path.Combine(Path.GetTempPath(), "cc-pr-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(prDir);
+PowerRankings.Folder = prDir;
+Check("no pr.csv: no player is known", PowerRankings.Count == 0 && PowerRankings.Lookup(null, "Zed") == null);
+File.WriteAllText(Path.Combine(prDir, "pr.csv"), "Zed;777\n");
+Check("pr.csv is read from the data folder", PowerRankings.Lookup(null, "zed") is { Pr: 777 });
+File.WriteAllText(Path.Combine(prDir, "pr.csv"), "Zed;888\n");
+File.SetLastWriteTimeUtc(Path.Combine(prDir, "pr.csv"), DateTime.UtcNow.AddMinutes(1));
+Check("a changed pr.csv is read again", PowerRankings.Lookup(null, "zed") is { Pr: 888 });
+try { Directory.Delete(prDir, true); } catch { }
+PowerRankings.Folder = null;
+
+PowerRankings.LoadLines(new[]
+{
+    "# a comment", "id;name;pr", "8A3FC4305C9F480C99B6B67360792B70;Alice;12,345", "0bdac5e5-8f31-4737-ab52-f384e76f2c03;Bob;9000",
+    "Carol;9000", "dave,15000", "\"Eve; the best\";20 000", "this line has no number", "",
+});
+Check("PR list: by account id, whatever the dashes and the case", PowerRankings.Lookup("8a3fc4305c9f480c99b6b67360792b70", null) is { Pr: 12345 } && PowerRankings.Lookup("0BDAC5E58F314737AB52F384E76F2C03", null) is { Pr: 9000 });
+Check("PR list: by name (any case), separators and thousands", PowerRankings.Lookup(null, "carol") is { Pr: 9000 } && PowerRankings.Lookup(null, "Eve; the best") is { Pr: 20000 } && PowerRankings.Lookup(null, "DAVE") is { Pr: 15000 });
+Check("PR list: positions by PR, equal PRs share one", PowerRankings.Lookup(null, "Eve; the best")!.Value.Position == 1 && PowerRankings.Lookup(null, "dave")!.Value.Position == 2
+    && PowerRankings.Lookup(null, "Alice")!.Value.Position == 3 && PowerRankings.Lookup(null, "Bob")!.Value.Position == 4 && PowerRankings.Lookup(null, "Carol")!.Value.Position == 4);
+Check("PR list: unknown players, header and comment lines are not players", PowerRankings.Lookup("00000000000000000000000000000000", "Nobody") == null && PowerRankings.Lookup(null, "id") == null && PowerRankings.Lookup(null, "a comment") == null);
+
+// ---------- eliminations and lobby in the report ----------
+var victimId = "A8D240EB1111111111111111111111AA";
+match.EliminationList.Add(new EliminationRecord { Seconds = 425, Name = "Victim", Id = victimId, Eliminated = true });
+match.EliminationList.Add(new EliminationRecord { Seconds = 500, Name = evil, Id = "B" + new string('2', 31), Eliminated = false });
+match.EliminationList.Add(new EliminationRecord { Seconds = 530, Name = "Bot", IsBot = true, Eliminated = true });
+match.EliminatedBy = new EliminationRecord { Seconds = 874, Name = "Killer", Id = "C" + new string('3', 31), Eliminated = true };
+match.Lobby = new()
+{
+    new LobbyPlayer { Id = "8A3FC4305C9F480C99B6B67360792B70", Name = "Alice", Place = 1, Kills = 9 },
+    new LobbyPlayer { Id = victimId, Name = "Victim", Place = 5, Kills = 1 },
+    new LobbyPlayer { Id = "D" + new string('4', 31), Name = "Quiet", Place = 30, Kills = 0 },
+};
+PowerRankings.LoadLines(new[] { victimId + ";Victim;30000", "8A3FC4305C9F480C99B6B67360792B70;Alice;12345" });
+var data3 = new TrackerData(); data3.Matches.Add(match);
+var html3 = ReportWriter.Report(config, Profiles.View(data3, config), Profiles.List(data3));
+Check("the match detail lists your eliminations (the bot included, knocks apart)", html3.Contains("<h3>Eliminations (2)</h3>") && html3.Contains("knocked") && html3.Contains(">bot<"));
+Check("a victim's PR shows next to their name", html3.Contains("PR 30,000 · #1"));
+Check("who eliminated you is shown", html3.Contains("Eliminated by <b>Killer</b>"));
+Check("the lobby shows the highest PR first, with who you eliminated", html3.Contains("Highest PR in this lobby") && html3.IndexOf("Victim") < html3.IndexOf("Alice") && html3.Contains("eliminated by you"));
+Check("a player name can not inject HTML in the eliminations", !html3.Contains(evil));
+Check("the lists across matches (players you eliminated, highest PR met)", html3.Contains("Players you eliminated") && html3.Contains("Highest PR you met in your matches"));
+PowerRankings.LoadLines(Array.Empty<string>());
+var html4 = ReportWriter.Report(config, Profiles.View(data3, config), Profiles.List(data3));
+Check("without a PR list: a hint, and the lobby falls back to most eliminations", html4.Contains("No PR list loaded") && html4.Contains("pr.csv") && html4.Contains("Most eliminations in this lobby") && !html4.Contains("Highest PR you met"));
+
 // ---------- release notes ("What's new" shown by the app) ----------
 foreach (var lang in new[] { "en", "fr", "es" })
 {

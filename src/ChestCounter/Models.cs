@@ -113,6 +113,29 @@ public sealed class SeenPrize
     public float TimeSeconds { get; set; }
 }
 
+/// <summary>A player the tracked player knocked or eliminated in a match, or the one who eliminated them (from the replay's events).</summary>
+public sealed class EliminationRecord
+{
+    /// <summary>Moment of the match, in seconds.</summary>
+    public int Seconds { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>Epic account id (32 hex digits); null for a bot.</summary>
+    public string? Id { get; set; }
+    public bool IsBot { get; set; }
+    /// <summary>False when the player was only knocked by the tracked player (the elimination was done by someone else).</summary>
+    public bool Eliminated { get; set; }
+}
+
+/// <summary>A player of the lobby of a match (real players only; bots have no account).</summary>
+public sealed class LobbyPlayer
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int? Team { get; set; }
+    public int? Place { get; set; }
+    public int? Kills { get; set; }
+}
+
 public sealed class MatchRecord
 {
     public string SessionId { get; set; } = "";
@@ -153,6 +176,15 @@ public sealed class MatchRecord
     /// this was added (and whose replay is gone).
     /// </summary>
     public List<PlayerChestStats>? Players { get; set; }
+
+    /// <summary>The players this player knocked or eliminated, in the order of the match (from the replay's elimination events).</summary>
+    public List<EliminationRecord> EliminationList { get; set; } = new();
+
+    /// <summary>Who eliminated this player (null: nobody did, e.g. a win).</summary>
+    public EliminationRecord? EliminatedBy { get; set; }
+
+    /// <summary>The real players of the lobby with their placement and kills. Null for matches analyzed before this was added.</summary>
+    public List<LobbyPlayer>? Lobby { get; set; }
 
     /// <summary>Chests of you and your teammates together (null when the match had no teammates recorded).</summary>
     [JsonIgnore]

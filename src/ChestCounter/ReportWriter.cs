@@ -326,6 +326,7 @@ public static class ReportWriter
         tr.me td{background:rgba(201,162,79,.30);font-weight:700}
         .ptag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:9px;font-size:11px;font-weight:600;background:var(--line);color:var(--cmuted);vertical-align:1px}
         .ptag.me{background:var(--gold);color:var(--cink)}
+        .pr{display:inline-block;padding:0 8px;border-radius:9px;font-size:11px;font-weight:700;background:var(--gold);color:var(--cink);white-space:nowrap}
         .note{color:var(--cmuted);font-size:12.5px;margin-top:10px}
         .loot{white-space:nowrap;margin-right:10px;display:inline-block}
         .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--cmuted);box-shadow:0 0 0 1px rgba(0,0,0,.28)}
@@ -656,6 +657,8 @@ public static class ReportWriter
             sb.Append($"<div class=\"card\"><input id=\"psearch\" type=\"search\" autocomplete=\"off\" placeholder=\"{H(L.T("Pseudo d'un joueur croisé dans tes parties…", "Name of a player you met in your matches…", "Nombre de un jugador que viste en tus partidas…"))}\"><div id=\"presults\" hidden></div></div>");
             sb.Append(FoldEnd);
         }
+
+        sb.Append(EliminationsFold(matches));
 
         // Latest matches.
         sb.Append(FoldStart("matches", $"{L.T("Dernières parties", "Latest matches", "Últimas partidas")} · <span class=\"num\">{matches.Count.ToString("N0", Fr)}</span>", open: false));
@@ -1398,6 +1401,8 @@ public static class ReportWriter
             sb.Append($"<div class=\"note\" style=\"margin-top:0\">{missing}</div>");
         }
 
+        sb.Append(EliminationDetail(m));
+
         if (m.Chests.Count > 0)
         {
             var yours = L.T("Tes coffres", "Your chests", "Tus cofres");
@@ -1416,6 +1421,129 @@ public static class ReportWriter
             }
             sb.Append("</table></div></div>");
         }
+        return sb.ToString();
+    }
+
+    private static string PlayerLabel(EliminationRecord e)
+    {
+        var name = e.Name == "?" && e.Id != null ? e.Id[..8] + "…" : e.Name;
+        return H(name) + (e.IsBot ? " <span class=\"ptag\">bot</span>" : "");
+    }
+
+    /// <summary>The players you eliminated in one match, who eliminated you, and the strongest players of the lobby.</summary>
+    private static string EliminationDetail(MatchRecord m)
+    {
+        var sb = new StringBuilder();
+        if (m.EliminationList.Count > 0 || m.EliminatedBy != null)
+        {
+            var done = m.EliminationList.Count(e => e.Eliminated);
+            sb.Append($"<h3>{L.T("Éliminations", "Eliminations", "Eliminaciones")} ({done})</h3>");
+            if (m.EliminationList.Count > 0)
+            {
+                sb.Append($"<div class=\"pl\"><div class=\"scroll\"><table><tr><th>{L.T("Moment", "Time", "Momento")}</th><th>{L.T("Joueur", "Player", "Jugador")}</th><th>{L.T("Résultat", "Result", "Resultado")}</th><th>PR</th></tr>");
+                foreach (var e in m.EliminationList)
+                {
+                    var status = e.Eliminated ? L.T("éliminé", "eliminated", "eliminado") : $"<span class=\"items\">{L.T("mis à terre", "knocked", "derribado")}</span>";
+                    sb.Append($"<tr><td class=\"nw\">{Pretty.Clock(e.Seconds)}</td><td>{PlayerLabel(e)}</td><td>{status}</td><td>{PowerRankings.Badge(e.Id, e.Name)}</td></tr>");
+                }
+                sb.Append("</table></div></div>");
+            }
+            if (m.EliminatedBy is { } by)
+            {
+                sb.Append($"<div class=\"note\" style=\"margin-top:8px\">{L.T("Éliminé par", "Eliminated by", "Eliminado por")} <b>{PlayerLabel(by)}</b> {PowerRankings.Badge(by.Id, by.Name)} · {Pretty.Clock(by.Seconds)}</div>");
+            }
+        }
+
+        if (m.Lobby is { Count: > 0 } lobby)
+        {
+            var mine = new HashSet<string>(m.EliminationList.Where(e => e.Eliminated && e.Id != null).Select(e => e.Id!), StringComparer.OrdinalIgnoreCase);
+            var me = PowerRankings.NormalizeId(m.EpicId);
+            var withPr = PowerRankings.Count > 0
+                ? lobby.Select(p => (Player: p, Pr: PowerRankings.Lookup(p.Id, p.Name))).Where(x => x.Pr != null).OrderBy(x => x.Pr!.Value.Position).Take(8).ToList()
+                : new();
+            var rows = withPr.Count > 0
+                ? withPr.Select(x => x.Player).ToList()
+                : lobby.Where(p => (p.Kills ?? 0) > 0).OrderByDescending(p => p.Kills).ThenBy(p => p.Place ?? 999).Take(5).ToList();
+            if (rows.Count > 0)
+            {
+                var title = withPr.Count > 0
+                    ? L.T("Meilleurs PR de cette partie", "Highest PR in this lobby", "Mejores PR de esta partida")
+                    : L.T("Plus d'éliminations dans cette partie", "Most eliminations in this lobby", "Más eliminaciones en esta partida");
+                sb.Append($"<h3>{title}</h3><div class=\"pl\"><table><tr><th>{L.T("Joueur", "Player", "Jugador")}</th><th>PR</th><th style=\"text-align:right\">{L.T("Place", "Placement", "Puesto")}</th><th style=\"text-align:right\">{L.T("Éliminations", "Eliminations", "Eliminaciones")}</th></tr>");
+                foreach (var p in rows)
+                {
+                    var tag = PowerRankings.NormalizeId(p.Id) == me ? $"<span class=\"ptag me\">{L.T("toi", "you", "tú")}</span>"
+                        : mine.Contains(p.Id) ? $"<span class=\"ptag\">{L.T("éliminé par toi", "eliminated by you", "eliminado por ti")}</span>" : "";
+                    sb.Append($"<tr><td>{H(p.Name)}{tag}</td><td>{PowerRankings.Badge(p.Id, p.Name)}</td><td class=\"n num\">{(p.Place != null ? "#" + p.Place : "")}</td><td class=\"n num\">{p.Kills}</td></tr>");
+                }
+                sb.Append("</table></div>");
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Across your matches: the players you eliminated (strongest PR first) and the strongest PR you met in your lobbies.</summary>
+    private static string EliminationsFold(IEnumerable<MatchRecord> matches)
+    {
+        var list = matches.ToList();
+        if (!list.Any(m => m.EliminationList.Count > 0 || m.Lobby is { Count: > 0 }))
+        {
+            return "";
+        }
+        var sb = new StringBuilder();
+        sb.Append(FoldStart("elims", L.T("Éliminations et meilleurs joueurs", "Eliminations & top players", "Eliminaciones y mejores jugadores"), open: false));
+        var hasPr = PowerRankings.Count > 0;
+
+        var victims = list.SelectMany(m => m.EliminationList.Where(e => e.Eliminated && !e.IsBot).Select(e => (Match: m, Elim: e)))
+            .GroupBy(x => x.Elim.Id ?? x.Elim.Name.ToLowerInvariant())
+            .Select(g =>
+            {
+                var latest = g.OrderByDescending(x => x.Match.MatchStartUtc).First().Elim;
+                var name = g.Select(x => x.Elim.Name).FirstOrDefault(n => n != "?") ?? latest.Name;
+                return (latest.Id, Name: name, Times: g.Count(), Matches: g.Select(x => x.Match.SessionId).Distinct().Count(), Pr: PowerRankings.Lookup(latest.Id, name));
+            })
+            .OrderBy(v => v.Pr == null ? 1 : 0).ThenBy(v => v.Pr?.Position ?? 0).ThenByDescending(v => v.Times).ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(15).ToList();
+        if (victims.Count > 0)
+        {
+            sb.Append($"<h3 class=\"items\" style=\"margin:4px 0 6px\">{L.T("Joueurs que tu as éliminés", "Players you eliminated", "Jugadores que eliminaste")}</h3>");
+            sb.Append($"<div class=\"card\"><table><tr><th>{L.T("Joueur", "Player", "Jugador")}</th><th>PR</th><th style=\"text-align:right\">{L.T("Éliminé", "Eliminated", "Eliminado")}</th><th style=\"text-align:right\">{L.T("Parties", "Matches", "Partidas")}</th></tr>");
+            foreach (var v in victims)
+            {
+                var name = v.Name == "?" && v.Id != null ? v.Id[..8] + "…" : v.Name;
+                sb.Append($"<tr><td>{H(name)}</td><td>{PowerRankings.Badge(v.Id, v.Name)}</td><td class=\"n num\">{v.Times}×</td><td class=\"n num\">{v.Matches}</td></tr>");
+            }
+            sb.Append("</table></div>");
+        }
+
+        if (hasPr)
+        {
+            var strongest = list.SelectMany(m => (m.Lobby ?? new()).Where(p => PowerRankings.NormalizeId(p.Id) != PowerRankings.NormalizeId(m.EpicId)).Select(p => (Match: m, Player: p)))
+                .GroupBy(x => x.Player.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Id: g.Key, Name: g.Select(x => x.Player.Name).FirstOrDefault(n => n != "?") ?? g.First().Player.Name, Matches: g.Select(x => x.Match.SessionId).Distinct().Count(),
+                    Best: g.Where(x => x.Player.Place != null).Select(x => x.Player.Place!.Value).DefaultIfEmpty(0).Min(),
+                    Pr: PowerRankings.Lookup(g.Key, g.First().Player.Name)))
+                .Where(x => x.Pr != null).OrderBy(x => x.Pr!.Value.Position).Take(15).ToList();
+            if (strongest.Count > 0)
+            {
+                sb.Append($"<h3 class=\"items\" style=\"margin:14px 0 6px\">{L.T("Meilleurs PR croisés dans tes parties", "Highest PR you met in your matches", "Mejores PR que viste en tus partidas")}</h3>");
+                sb.Append($"<div class=\"card\"><table><tr><th>{L.T("Joueur", "Player", "Jugador")}</th><th>PR</th><th style=\"text-align:right\">{L.T("Parties ensemble", "Matches together", "Partidas juntos")}</th><th style=\"text-align:right\">{L.T("Meilleure place", "Best placement", "Mejor puesto")}</th></tr>");
+                foreach (var x in strongest)
+                {
+                    sb.Append($"<tr><td>{H(x.Name)}</td><td>{PowerRankings.Badge(x.Id, x.Name)}</td><td class=\"n num\">{x.Matches}</td><td class=\"n num\">{(x.Best > 0 ? "#" + x.Best : "")}</td></tr>");
+                }
+                sb.Append("</table></div>");
+            }
+        }
+        else
+        {
+            var where = PowerRankings.Folder != null ? Path.Combine(PowerRankings.Folder, PowerRankings.FileName) : PowerRankings.FileName;
+            sb.Append($"<div class=\"note\">{H(L.T(
+                "Aucune liste de PR chargée. Mets un fichier pr.csv dans le dossier de données (" + where + ") : un joueur par ligne, « id de compte ou pseudo ; PR » (par exemple : Pseudo;12345). Le compteur n'envoie jamais les pseudos des joueurs nulle part.",
+                "No PR list loaded. Put a file named pr.csv in the data folder (" + where + "): one player per line, \"account id or name ; PR\" (for example: Name;12345). The counter never sends the names of the players anywhere.",
+                "No hay ninguna lista de PR cargada. Pon un archivo pr.csv en la carpeta de datos (" + where + "): un jugador por línea, «id de cuenta o nombre ; PR» (por ejemplo: Nombre;12345). El contador nunca envía los nombres de los jugadores a ningún sitio."))}</div>");
+        }
+        sb.Append(FoldEnd);
         return sb.ToString();
     }
 

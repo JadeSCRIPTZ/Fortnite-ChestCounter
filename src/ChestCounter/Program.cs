@@ -201,6 +201,7 @@ store.SaveConfig(config);
 TreasureCatalog.LoadCached(store.Folder);
 TreasureImages.Folder = Path.Combine(store.Folder, "images");
 TreasureImages.EnsureBundled(); // the pictures built into the exe: nothing to download to see them
+PowerRankings.Folder = store.Folder; // pr.csv: an optional list of Power Rankings, read locally (nothing is sent anywhere)
 
 // ---- Command line: analyze once and quit ---------------------------------------------------
 if (once)

@@ -51,4 +51,7 @@ Not affiliated with, endorsed by or sponsored by Epic Games. Fortnite is a trade
     uninstaller guard. `MatchRecord.SquadOpened` (you + your teammates) replaces this fork's former `TeamChests` total.
 19. Contributors of the merged upstream code: koiseka, tbpg58 (LED-N repository).
 
+20. Added by this fork (v1.8.0): eliminations and lobby from the replay (`ReplayAnalyzer.BuildEliminations`), Power Rankings from a local list
+    (`PowerRankings.cs`), their sections in the report. Not part of the original.
+
 The Fortnite-specific counting logic and the parser (`lib/`) are LED-N's and Shiqan's work.
